@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WebAPI_Project.Data;
+using WebAPI_Project.Extensions;
 using WebAPI_Project.Helper;
 
 namespace WebAPI_Project
@@ -25,6 +26,9 @@ namespace WebAPI_Project
                 cfg.AddProfile<PatientProfile>();
                 cfg.AddProfile<AppointmentProfile>();
             });
+
+            // Repositories + Services
+            builder.Services.AddServices();
 
             var app = builder.Build();
 

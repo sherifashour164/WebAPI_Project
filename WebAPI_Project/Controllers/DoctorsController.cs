@@ -5,12 +5,13 @@ using WebAPI_Project.Data;
 using WebAPI_Project.Dtos.DoctorDtos;
 using WebAPI_Project.Entities;
 using WebAPI_Project.Results;
+using WebAPI_Project.Services;
 
 namespace WebAPI_Project.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public class DoctorsController(ApplicationDbContext dbContext, ILogger<DoctorsController> logger, IMapper mapper) : ControllerBase
+    public class DoctorsController(ApplicationDbContext dbContext, IDoctorService service, ILogger<DoctorsController> logger, IMapper mapper) : ControllerBase
     {
         // CRUD (Create, Get All, Get By ID, Update, Delete)
 
@@ -48,19 +49,18 @@ namespace WebAPI_Project.Controllers
             return Ok(GenericResult<PaginatedList<GetDoctorResponse>>.Success(paginatedList));
         }
 
+        #region Service
         [HttpGet("GetById")]
         public async Task<IActionResult> GetById(int id)
         {
-            var doctor = await dbContext.Doctors.FirstOrDefaultAsync(d => d.Id == id);
+            var result = await service.GetByIdAsync(id);
 
-            if (doctor is null)
-            {
-                logger.LogWarning("Doctor with ID = {Id} is not found.", id);
-                return NotFound($"Doctor with ID = {id} is not found.");
-            }
+            if (result.IsFailure)
+                logger.LogWarning("{Error}", result.Error);
 
-            return Ok(mapper.Map<GetDoctorResponse>(doctor));
+            return result.IsSuccess ? Ok(result) : NotFound(result);
         }
+        #endregion
 
         [HttpPost]
         public async Task<IActionResult> Create(CreateDoctorRequest request)
