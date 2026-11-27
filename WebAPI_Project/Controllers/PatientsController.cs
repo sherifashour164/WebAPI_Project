@@ -1,4 +1,5 @@
 using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ namespace WebAPI_Project.Controllers
     /// </remarks>
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     [Produces("application/json")]
     [ServiceFilter(typeof(ExceptionHandlingFilter))]
     public class PatientsController(ApplicationDbContext dbContext, ILogger<PatientsController> logger, IMapper mapper) : ControllerBase

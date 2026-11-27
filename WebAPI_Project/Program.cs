@@ -35,6 +35,10 @@ namespace WebAPI_Project
                     var dbContext = services.GetRequiredService<ApplicationDbContext>();
                     await dbContext.Database.MigrateAsync();
                     await StoreContextSeeding.SeedAsync(dbContext);
+
+                    // Identity tables live in their own database.
+                    var authDbContext = services.GetRequiredService<AuthenticationDbContext>();
+                    await authDbContext.Database.MigrateAsync();
                 }
                 catch (Exception ex)
                 {
@@ -62,6 +66,8 @@ namespace WebAPI_Project
             // Must sit between routing and authorization for the policy to apply to endpoints.
             app.UseCors(ApplicationServiceExtension.CorsPolicyName);
 
+            // Authentication must run before authorization so [Authorize] can see the user.
+            app.UseAuthentication();
             app.UseAuthorization();
             app.MapControllers();
 
