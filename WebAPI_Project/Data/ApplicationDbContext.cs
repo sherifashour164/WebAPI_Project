@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Reflection;
 using WebAPI_Project.Entities;
 
 namespace WebAPI_Project.Data
@@ -15,17 +16,8 @@ namespace WebAPI_Project.Data
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            // Patient (1) ---- (many) Appointment
-            modelBuilder.Entity<Appointment>()
-                .HasOne(a => a.Patient)
-                .WithMany(p => p.Appointments)
-                .HasForeignKey(a => a.PatientId);
-
-            // Doctor (1) ---- (many) Appointment
-            modelBuilder.Entity<Appointment>()
-                .HasOne(a => a.Doctor)
-                .WithMany(d => d.Appointments)
-                .HasForeignKey(a => a.DoctorId);
+            // Picks up every IEntityTypeConfiguration<T> in Data/Configurations
+            modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
 
             base.OnModelCreating(modelBuilder);
         }
