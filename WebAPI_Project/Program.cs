@@ -1,42 +1,35 @@
 using Microsoft.EntityFrameworkCore;
 using WebAPI_Project.Data;
 using WebAPI_Project.Extensions;
-using WebAPI_Project.Helper;
+using WebAPI_Project.Middlewares;
 
 namespace WebAPI_Project
 {
+    /// <summary>
+    /// Application entry point: builds the service container and the HTTP pipeline.
+    /// </summary>
     public class Program
     {
+        /// <summary>
+        /// Configures and runs the web application.
+        /// </summary>
+        /// <param name="args">Command-line arguments.</param>
+        /// <returns>A task that completes when the application shuts down.</returns>
         public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
             builder.Services.AddControllers();
-            builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen();
-
-            builder.Services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultSqlConnection"))
-            );
-
-            // Register AutoMapper in the IoC container
-            builder.Services.AddAutoMapper(cfg =>
-            {
-                cfg.AddProfile<DoctorProfile>();
-                cfg.AddProfile<PatientProfile>();
-                cfg.AddProfile<AppointmentProfile>();
-            });
-
-            // Repositories + Services
-            builder.Services.AddServices();
+            builder.Services.AddServices(builder.Configuration);
 
             var app = builder.Build();
 
-            // Automatic migration + seeding
+            #region Session 02 - Migration and seeding
             using (var scope = app.Services.CreateScope())
             {
                 var services = scope.ServiceProvider;
                 var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger<Program>();
+
                 try
                 {
                     var dbContext = services.GetRequiredService<ApplicationDbContext>();
@@ -48,6 +41,15 @@ namespace WebAPI_Project
                     logger.LogError(ex, "An error occurred while migrating or seeding the database.");
                 }
             }
+            #endregion
+
+            #region Session 04 - Middlewares
+            // The exception boundary goes first so it wraps every middleware after it.
+            app.UseMiddleware<ExceptionHandlingMiddleware>();
+            app.UseMiddleware<RequestTimingMiddleware>();
+            app.UseMiddleware<RequestIdHeaderMiddleware>();
+            app.UseMiddleware<RateLimitingMiddleware>();
+            #endregion
 
             if (app.Environment.IsDevelopment())
             {
@@ -56,6 +58,10 @@ namespace WebAPI_Project
             }
 
             app.UseHttpsRedirection();
+
+            // Must sit between routing and authorization for the policy to apply to endpoints.
+            app.UseCors(ApplicationServiceExtension.CorsPolicyName);
+
             app.UseAuthorization();
             app.MapControllers();
 

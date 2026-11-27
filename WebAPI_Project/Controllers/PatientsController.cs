@@ -1,21 +1,45 @@
 using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using WebAPI_Project.Data;
 using WebAPI_Project.Dtos.PatientDtos;
 using WebAPI_Project.Entities;
+using WebAPI_Project.Filters;
 using WebAPI_Project.Results;
 
 namespace WebAPI_Project.Controllers
 {
+    /// <summary>
+    /// CRUD endpoints for patients.
+    /// </summary>
+    /// <remarks>
+    /// Every action returns JSON. Failures are either a validation problem, a not-found result or
+    /// a problem-details payload produced by the exception handling filter.
+    /// </remarks>
     [Route("api/[controller]")]
     [ApiController]
+    [Produces("application/json")]
+    [ServiceFilter(typeof(ExceptionHandlingFilter))]
     public class PatientsController(ApplicationDbContext dbContext, ILogger<PatientsController> logger, IMapper mapper) : ControllerBase
     {
-        // CRUD (Create, Get All, Get By ID, Update, Delete)
-
+        /// <summary>
+        /// Returns a page of patients, optionally filtered by name.
+        /// </summary>
+        /// <param name="pageNumber">One-based page number. Defaults to 1.</param>
+        /// <param name="pageSize">Records per page. Clamped to 20 by <see cref="PaginatedList{T}"/>.</param>
+        /// <param name="searchTerm">Optional text matched against the patient's name.</param>
+        /// <returns>A paginated list wrapped in a result envelope.</returns>
+        /// <response code="200">The page was returned, possibly empty.</response>
+        /// <response code="500">An unexpected server error occurred.</response>
         [HttpGet("GetAllPatients")]
-        public async Task<IActionResult> GetAllPatients(int pageNumber = 1, int pageSize = 10, string? searchTerm = null)
+        [ServiceFilter(typeof(ActionExecutionLoggingFilter))]
+        [ProducesResponseType(typeof(GenericResult<PaginatedList<GetPatientResponse>>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetAllPatients(
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? searchTerm = null)
         {
             if (pageNumber < 1) pageNumber = 1;
             if (pageSize < 1) pageSize = 10;
@@ -48,8 +72,22 @@ namespace WebAPI_Project.Controllers
             return Ok(GenericResult<PaginatedList<GetPatientResponse>>.Success(paginatedList));
         }
 
+        /// <summary>
+        /// Retrieves a patient by its identifier.
+        /// </summary>
+        /// <param name="id">The identifier of the patient to retrieve.</param>
+        /// <returns>The patient, or a message describing why it was not found.</returns>
+        /// <response code="200">The patient was found.</response>
+        /// <response code="400">The identifier is missing or invalid.</response>
+        /// <response code="404">No patient exists with the specified identifier.</response>
+        /// <response code="500">An unexpected server error occurred.</response>
         [HttpGet("GetById")]
-        public async Task<IActionResult> GetById(int id)
+        [ServiceFilter(typeof(ActionTimingFilter))]
+        [ProducesResponseType(typeof(GetPatientResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetById([FromQuery, BindRequired] int id)
         {
             var patient = await dbContext.Patients.FirstOrDefaultAsync(p => p.Id == id);
 
@@ -62,8 +100,19 @@ namespace WebAPI_Project.Controllers
             return Ok(mapper.Map<GetPatientResponse>(patient));
         }
 
+        /// <summary>
+        /// Creates a patient.
+        /// </summary>
+        /// <param name="request">The patient to create.</param>
+        /// <returns>201 when the patient was stored.</returns>
+        /// <response code="201">The patient was created.</response>
+        /// <response code="400">The request body is missing or invalid.</response>
+        /// <response code="500">An unexpected server error occurred.</response>
         [HttpPost]
-        public async Task<IActionResult> Create(CreatePatientRequest request)
+        [ProducesResponseType(StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> Create([FromBody] CreatePatientRequest request)
         {
             var patient = mapper.Map<Patient>(request);
 
@@ -73,8 +122,21 @@ namespace WebAPI_Project.Controllers
             return Created();
         }
 
+        /// <summary>
+        /// Updates an existing patient's name and date of birth.
+        /// </summary>
+        /// <param name="request">The patient to update, including its identifier.</param>
+        /// <returns>200 when the patient was updated.</returns>
+        /// <response code="200">The patient was updated.</response>
+        /// <response code="400">The request body is missing or invalid.</response>
+        /// <response code="404">No patient exists with the specified identifier.</response>
+        /// <response code="500">An unexpected server error occurred.</response>
         [HttpPut]
-        public async Task<IActionResult> Update(UpdatePatientRequest request)
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> Update([FromBody] UpdatePatientRequest request)
         {
             var patient = await dbContext.Patients.FirstOrDefaultAsync(p => p.Id == request.Id);
 
@@ -89,9 +151,21 @@ namespace WebAPI_Project.Controllers
             return Ok("Patient Updated Successfully!");
         }
 
-        // Soft delete: the row stays in the database, the global query filter hides it
+        /// <summary>
+        /// Soft-deletes a patient. The row stays in the database and the global query filter hides it.
+        /// </summary>
+        /// <param name="id">The identifier of the patient to delete.</param>
+        /// <returns>200 when the patient was marked as deleted.</returns>
+        /// <response code="200">The patient was soft-deleted.</response>
+        /// <response code="400">The identifier is missing or invalid.</response>
+        /// <response code="404">No patient exists with the specified identifier.</response>
+        /// <response code="500">An unexpected server error occurred.</response>
         [HttpDelete]
-        public async Task<IActionResult> Delete(int id)
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> Delete([FromQuery, BindRequired] int id)
         {
             var patient = await dbContext.Patients.FirstOrDefaultAsync(p => p.Id == id);
 
